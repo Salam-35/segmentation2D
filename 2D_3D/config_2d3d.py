@@ -13,7 +13,7 @@ config = {}
 # ────────────────────────────────────────────────────────────
 
 # Root of the extracted 2D dataset (contains Train/ Test/ Val/ subdirectories)
-config['data_root'] = r'C:/Salam/AMOS/2D-Seg/Data'
+config['data_root'] = r'C:/Salam/AMOS/ACCESS/Data'
 
 # Root of the original 3D NIfTI volumes (used for 3D evaluation)
 config['nifti_images_dir'] = r'C:/Salam/AMOS/3D/amos/imagesTs'   # CT volumes
@@ -21,12 +21,12 @@ config['nifti_labels_dir'] = r'C:/Salam/AMOS/3D/amos/labelsTs'   # GT labels
 
 # Trained model checkpoint — output of TrainUnet.py
 # Format: Results/<model_name>/<model_name>_fold_1.pt
-config['model_path'] = r'C:/Salam/AMOS/2D-Seg/Results/mobilenet_v2_UnetPlusPlus/mobilenet_v2_UnetPlusPlus_fold_1.pt'
+config['model_path'] = r'C:/Salam/AMOS/ACCESS/Results/mobilenet_v2_UnetPlusPlus/mobilenet_v2_UnetPlusPlus_fold_1.pt'
 
 # Output directories
-config['eval_output_dir'] = r'C:/Salam/AMOS/2D-Seg/Eval3D'           # 3D eval results (NIfTI + JSON)
-config['pred_dir']        = r'C:/Salam/AMOS/2D-Seg/Predictions/raw'  # raw 2D predicted masks
-config['post_output_dir'] = r'C:/Salam/AMOS/2D-Seg/Predictions/postprocessed'  # postprocessed masks
+config['eval_output_dir'] = r'C:/Salam/AMOS/ACCESS/Eval3D'           # 3D eval results (NIfTI + JSON)
+config['pred_dir']        = r'C:/Salam/AMOS/ACCESS/Predictions/raw'  # raw 2D predicted masks
+config['post_output_dir'] = r'C:/Salam/AMOS/ACCESS/Predictions/postprocessed'  # postprocessed masks
 
 
 # ────────────────────────────────────────────────────────────
@@ -55,7 +55,7 @@ config['input_std']  = [0.2317]
 #   <preprocess_output_root>/<method>/<data_root_name>/<Split>/<fold>/
 # If preprocess_output_root is None, the default is:
 #   <data_root_parent>/preprocess/<method>/<data_root_name>/<Split>/<fold>/
-config['preprocess_output_root'] = None
+config['preprocess_output_root'] = r'C:/Salam/AMOS/ACCESS/Preprocessed'
 
 # Available:
 #   'grayscale'                       — 1ch: pixel = (HU+1024)/4095
@@ -65,7 +65,7 @@ config['preprocess_output_root'] = None
 #   'multi_window_clahe_unsharp'      — 3ch: multi_window_clahe + unsharp on organ channel
 #   'multi_window_gamma'              — 3ch: multi_window + gamma correction
 #   'multi_window_clahe_gamma_unsharp'— 3ch: full pipeline
-config['preprocess_method'] = 'grayscale'
+config['preprocess_method'] = 'multi_window_clahe'
 
 # Splits to preprocess: list of (subdirectory, fold_name) tuples
 config['splits'] = [

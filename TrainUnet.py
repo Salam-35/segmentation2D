@@ -223,7 +223,7 @@ if __name__ ==  '__main__':
             multi_gpu = True
         else:
             multi_gpu = False 
-
+    multi_gpu=False
     test_history = []
     index = [] 
     # loop through folds
@@ -737,7 +737,7 @@ if __name__ ==  '__main__':
         col =2; row =2 
         test_history.to_excel(writer, "Results", startcol=col,startrow=row)
         # save 
-        writer._save()  
+        writer.close()  
 
         print('\n') 
         print(test_history) 

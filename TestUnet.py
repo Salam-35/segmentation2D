@@ -243,14 +243,14 @@ if __name__ ==  '__main__':
         
         # load model 
         if load_model:
-            checkpoint = torch.load(load_model, weights_only=False)
+            checkpoint = torch.load(load_model)
             model = checkpoint['model']  
             del checkpoint 
             # Set to evaluation mode
             model.eval()
         else: 
             pt_file = Results_path+ '/' + model_name + '/' + model_name + f'_fold_{fold_idx}.pt'
-            checkpoint = torch.load(pt_file, weights_only=False)
+            checkpoint = torch.load(pt_file)
             model = checkpoint['model'] 
             # # temp
             # import segmentation_models_pytorch as smp
