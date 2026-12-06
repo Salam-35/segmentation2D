@@ -403,7 +403,7 @@ def main():
             print(f'  Model : {model_name}  Fold : {fold_idx}')
 
             # ── Load checkpoint ───────────────────────────────────────────
-            checkpoint = torch.load(pt_file, map_location=device)
+            checkpoint = torch.load(pt_file, weights_only=False, map_location=device)
             model      = checkpoint['model'].to(device)
             del checkpoint
             model.eval()
