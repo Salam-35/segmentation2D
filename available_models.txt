@@ -22,6 +22,13 @@
 'Densenet161_UnetPlusPlus'
 'Densenet201_UnetPlusPlus'
 
+# MSPC UNet++ ablations (use as densenet121*<name> in config.py)
+'MSPC1UnetPlusPlus'  # standard 3x3 only
+'MSPC2UnetPlusPlus'  # standard + DW-separable 5x5/7x7
+'MSPC3UnetPlusPlus'  # standard + dilated rates 3/5
+'MSPC4UnetPlusPlus'  # full proposed MSPC
+'MSPC5UnetPlusPlus'  # full scales with dense 5x5/7x7 instead of DW-separable
+
 'Resnet18_FPN'
 'Resnet50_FPN'
 'Resnet152_FPN'

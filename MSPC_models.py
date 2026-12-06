@@ -3,11 +3,21 @@ MSPC (Multi-Scale Parallel Convolution) models.
 
 Usage in config.py:
     config['model_type']   = 'SMP'
-    config['model_to_load'] = 'mobilenet_v2*MSPCUNetPlusPlus'   # or MSPCUnet
+    config['model_to_load'] = 'densenet121*MSPC4UnetPlusPlus'
     config['decoder_attention'] = None   # or 'scse'
 
 The encoder can be any SMP-compatible encoder (mobilenet_v2, resnet50, efficientnet-b4, …).
 The MSPC block is inserted at the bottleneck (last encoder feature map) before decoding.
+
+MSPC UNet++ ablation names:
+    MSPC1UnetPlusPlus: one standard 3x3 branch (single-scale baseline)
+    MSPC2UnetPlusPlus: standard 3x3 + depthwise-separable 5x5 and 7x7
+    MSPC3UnetPlusPlus: standard 3x3 + dilated 3x3 branches (rates 3 and 5)
+    MSPC4UnetPlusPlus: full MSPC (standard + depthwise-separable + dilated)
+    MSPC5UnetPlusPlus: MSPC4 with dense 5x5/7x7 instead of depthwise-separable
+
+MSPC4 is the proposed model. MSPC5 is intentionally more expensive and isolates
+the efficiency/accuracy trade-off of the depthwise-separable branches.
 """
 
 import torch
@@ -40,44 +50,56 @@ class SEBlock(nn.Module):
 
 # ─────────────────────────────────────────────
 # MSPC Block (Multi-Scale Parallel Conv)
-#   5 parallel branches covering receptive fields up to ~23 px:
-#     3×3 standard | 5×5 dw-sep | 7×7 dw-sep | dilated-3 | dilated-5
+# Branch spec: (convolution kind, kernel size, dilation rate).
 # ─────────────────────────────────────────────
-class MSPCBlock(nn.Module):
-    def __init__(self, in_channels, out_channels):
-        super().__init__()
-        mid = max(1, out_channels // 5)
+def make_mspc_branch(kind, kernel_size, dilation, in_channels, branch_channels):
+    """Build one spatial-size-preserving MSPC branch."""
+    padding = dilation * (kernel_size - 1) // 2
+    if kind == 'std':
+        layers = [nn.Conv2d(in_channels, branch_channels, kernel_size,
+                            padding=padding, dilation=dilation, bias=False)]
+    elif kind == 'dw':
+        layers = [
+            nn.Conv2d(in_channels, in_channels, kernel_size, padding=padding,
+                      dilation=dilation, groups=in_channels, bias=False),
+            nn.Conv2d(in_channels, branch_channels, 1, bias=False),
+        ]
+    else:
+        raise ValueError('Unknown MSPC branch kind: %s' % kind)
+    return nn.Sequential(*layers, nn.BatchNorm2d(branch_channels), nn.ReLU(inplace=True))
 
-        # Branch 1: 3×3 standard conv
-        self.b1 = nn.Sequential(
-            nn.Conv2d(in_channels, mid, 3, padding=1, bias=False),
-            nn.BatchNorm2d(mid), nn.ReLU(inplace=True)
-        )
-        # Branch 2: 5×5 depthwise-separable
-        self.b2 = nn.Sequential(
-            nn.Conv2d(in_channels, in_channels, 5, padding=2, groups=in_channels, bias=False),
-            nn.Conv2d(in_channels, mid, 1, bias=False),
-            nn.BatchNorm2d(mid), nn.ReLU(inplace=True)
-        )
-        # Branch 3: 7×7 depthwise-separable
-        self.b3 = nn.Sequential(
-            nn.Conv2d(in_channels, in_channels, 7, padding=3, groups=in_channels, bias=False),
-            nn.Conv2d(in_channels, mid, 1, bias=False),
-            nn.BatchNorm2d(mid), nn.ReLU(inplace=True)
-        )
-        # Branch 4: 3×3 dilated rate=3  (effective 7×7)
-        self.b4 = nn.Sequential(
-            nn.Conv2d(in_channels, mid, 3, padding=3, dilation=3, bias=False),
-            nn.BatchNorm2d(mid), nn.ReLU(inplace=True)
-        )
-        # Branch 5: 3×3 dilated rate=5  (effective 11×11)
-        self.b5 = nn.Sequential(
-            nn.Conv2d(in_channels, mid, 3, padding=5, dilation=5, bias=False),
-            nn.BatchNorm2d(mid), nn.ReLU(inplace=True)
-        )
+
+# Compact, orthogonal variants for a reviewer-facing ablation table.
+MSPC_VARIANTS = {
+    'mspc1': [('std', 3, 1)],
+    'mspc2': [('std', 3, 1), ('dw', 5, 1), ('dw', 7, 1)],
+    'mspc3': [('std', 3, 1), ('std', 3, 3), ('std', 3, 5)],
+    'mspc4': [('std', 3, 1), ('dw', 5, 1), ('dw', 7, 1),
+              ('std', 3, 3), ('std', 3, 5)],
+    'mspc5': [('std', 3, 1), ('std', 5, 1), ('std', 7, 1),
+              ('std', 3, 3), ('std', 3, 5)],
+}
+
+
+class MSPCBlock(nn.Module):
+    def __init__(self, in_channels, out_channels, variant='mspc4'):
+        super().__init__()
+        if variant not in MSPC_VARIANTS:
+            raise ValueError('Unknown MSPC variant: %s. Available: %s' %
+                             (variant, ', '.join(MSPC_VARIANTS)))
+        self.variant = variant
+        self.branch_specs = MSPC_VARIANTS[variant]
+        # Keep every branch at the original full-MSPC width (e.g. 204 for a
+        # 1024-channel bottleneck).  Thus an ablation removes a branch rather
+        # than silently widening the remaining branches to compensate.
+        branch_channels = max(1, out_channels // 5)
+        self.branches = nn.ModuleList([
+            make_mspc_branch(kind, kernel_size, dilation, in_channels, branch_channels)
+            for kind, kernel_size, dilation in self.branch_specs
+        ])
 
         self.fuse = nn.Sequential(
-            nn.Conv2d(mid * 5, out_channels, 1, bias=False),
+            nn.Conv2d(branch_channels * len(self.branch_specs), out_channels, 1, bias=False),
             nn.BatchNorm2d(out_channels),
             nn.ReLU(inplace=True)
         )
@@ -89,7 +111,7 @@ class MSPCBlock(nn.Module):
         )
 
     def forward(self, x):
-        out = torch.cat([self.b1(x), self.b2(x), self.b3(x), self.b4(x), self.b5(x)], dim=1)
+        out = torch.cat([branch(x) for branch in self.branches], dim=1)
         out = self.fuse(out)
         out = self.se(out)
         return out + self.residual(x)
@@ -101,12 +123,12 @@ class MSPCBlock(nn.Module):
 class _MSPCBase(nn.Module):
     """Shared setup used by both MSPCUnet and MSPCUNetPlusPlus."""
 
-    def _build(self, base_model, deep_supervision, num_classes):
+    def _build(self, base_model, deep_supervision, num_classes, mspc_variant):
         self.deep_supervision = deep_supervision
         self.base = base_model
 
         bottleneck_ch = self.base.encoder.out_channels[-1]
-        self.mspc = MSPCBlock(bottleneck_ch, bottleneck_ch)
+        self.mspc = MSPCBlock(bottleneck_ch, bottleneck_ch, variant=mspc_variant)
 
     def _encode_decode(self, x):
         features = self.base.encoder(x)
@@ -153,6 +175,7 @@ class MSPCUnet(_MSPCBase):
         classes=16,
         activation=None,
         deep_supervision=False,
+        mspc_variant='mspc4',
     ):
         super().__init__()
         base = smp.Unet(
@@ -164,7 +187,7 @@ class MSPCUnet(_MSPCBase):
             classes=classes,
             activation=activation,
         )
-        self._build(base, deep_supervision, classes)
+        self._build(base, deep_supervision, classes, mspc_variant)
 
 
 # ─────────────────────────────────────────────
@@ -187,6 +210,7 @@ class MSPCUNetPlusPlus(_MSPCBase):
         classes=16,
         activation=None,
         deep_supervision=False,
+        mspc_variant='mspc4',
     ):
         super().__init__()
         base = smp.UnetPlusPlus(
@@ -198,7 +222,34 @@ class MSPCUNetPlusPlus(_MSPCBase):
             classes=classes,
             activation=activation,
         )
-        self._build(base, deep_supervision, classes)
+        self._build(base, deep_supervision, classes, mspc_variant)
+
+
+# Named entry points make every ablation selectable in config['model_to_load'].
+# Example: densenet121*MSPC3UnetPlusPlus.
+class MSPC1UnetPlusPlus(MSPCUNetPlusPlus):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, mspc_variant='mspc1', **kwargs)
+
+
+class MSPC2UnetPlusPlus(MSPCUNetPlusPlus):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, mspc_variant='mspc2', **kwargs)
+
+
+class MSPC3UnetPlusPlus(MSPCUNetPlusPlus):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, mspc_variant='mspc3', **kwargs)
+
+
+class MSPC4UnetPlusPlus(MSPCUNetPlusPlus):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, mspc_variant='mspc4', **kwargs)
+
+
+class MSPC5UnetPlusPlus(MSPCUNetPlusPlus):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, mspc_variant='mspc5', **kwargs)
 
 
 # ─────────────────────────────────────────────
