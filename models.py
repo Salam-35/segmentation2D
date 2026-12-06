@@ -70,6 +70,12 @@ def get_pretrained_model(parentdir, model_type, model_to_load, encoder_depth, en
         'MSPC3UnetPlusPlus' : MSPC_models.MSPC3UnetPlusPlus,
         'MSPC4UnetPlusPlus' : MSPC_models.MSPC4UnetPlusPlus,
         'MSPC5UnetPlusPlus' : MSPC_models.MSPC5UnetPlusPlus,
+        # Accept both common spellings: UNet and Unet.
+        'MSPC1UNetPlusPlus' : MSPC_models.MSPC1UnetPlusPlus,
+        'MSPC2UNetPlusPlus' : MSPC_models.MSPC2UnetPlusPlus,
+        'MSPC3UNetPlusPlus' : MSPC_models.MSPC3UnetPlusPlus,
+        'MSPC4UNetPlusPlus' : MSPC_models.MSPC4UnetPlusPlus,
+        'MSPC5UNetPlusPlus' : MSPC_models.MSPC5UnetPlusPlus,
     }
 
 
@@ -87,7 +93,9 @@ def get_pretrained_model(parentdir, model_type, model_to_load, encoder_depth, en
                             'MSPCUNetPlusPlus', 'MSPCUnetPlusPlus',
                             'MSPC1UnetPlusPlus', 'MSPC2UnetPlusPlus',
                             'MSPC3UnetPlusPlus', 'MSPC4UnetPlusPlus',
-                            'MSPC5UnetPlusPlus'):
+                            'MSPC5UnetPlusPlus', 'MSPC1UNetPlusPlus',
+                            'MSPC2UNetPlusPlus', 'MSPC3UNetPlusPlus',
+                            'MSPC4UNetPlusPlus', 'MSPC5UNetPlusPlus'):
                 print('decoder_attention:', str(decoder_attention), '\n')
                 model = dec_dict[dec_name](enc_name, encoder_depth = encoder_depth, encoder_weights = encoder_weights, decoder_attention_type = decoder_attention, in_channels=in_channels, classes=out_channels, activation=activation)
             else:
